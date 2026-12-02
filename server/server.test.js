@@ -327,3 +327,47 @@ test('Outreach HTTP APIs isolate contacts per profile and enforce WhatsApp daily
   const delRes = await fetch(`${baseUrl}/api/profiles/${outreachSlug}/outreach/contacts/${contactId}`, { method: 'DELETE' });
   assert.equal(delRes.status, 200);
 });
+
+test('HTTP server supports Netlify CORS allowlist, Private Network Access, and AA_UI_PASSWORD auth', async (t) => {
+  const { server, processManager } = createAppServer({
+    allowedOrigins: ['https://my-job-app.netlify.app', 'https://*.netlify.app'],
+    uiPassword: 'test-netlify-secret',
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await processManager.stopAll();
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const badOrigin = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://evil.example' },
+  });
+  assert.equal(badOrigin.status, 403);
+
+  const preflight = await fetch(`${baseUrl}/api/profiles`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://my-job-app.netlify.app',
+      'Access-Control-Request-Private-Network': 'true',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://my-job-app.netlify.app');
+  assert.equal(preflight.headers.get('access-control-allow-private-network'), 'true');
+
+  const unauth = await fetch(`${baseUrl}/api/auth/check`, {
+    headers: { Origin: 'https://my-job-app.netlify.app' },
+  });
+  assert.equal(unauth.status, 401);
+
+  const ok = await fetch(`${baseUrl}/api/auth/check`, {
+    headers: { Origin: 'https://my-job-app.netlify.app', Authorization: 'Bearer test-netlify-secret' },
+  });
+  assert.equal(ok.status, 200);
+  const okJson = await ok.json();
+  assert.equal(okJson.authRequired, true);
+});
