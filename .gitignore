@@ -1,0 +1,45 @@
+# secrets & personal data
+.env
+.env.*
+!.env.example
+
+# runtime output & personal logs
+*.log
+*.tmp
+applications*.csv
+sent-emails*.csv
+whatsapp-outreach*.csv
+manual-review*.csv
+outreach-contacts*.json
+apply-state-*.json
+*.png
+
+# saved browser sessions (contain logged-in cookies & QR sessions)
+.*-chrome-profile/
+.*-apply-profile/
+.my-chrome-cdp-profile/
+
+# resume / personal docs
+*.pdf
+*.doc
+*.docx
+.resume-cache-*
+
+# machine-specific launchers (contain absolute local paths)
+*.vbs
+
+# local tooling / scratch / OS junk
+.claude/
+naukri_update/
+.DS_Store
+Thumbs.db
+
+# deps
+node_modules/
+
+# runtime flag: pauses automatic window hiding (created by show-windows.js)
+.show-windows
+
+# isolated UI profiles & local server artifacts
+profiles/
+.ui-*

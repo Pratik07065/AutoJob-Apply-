@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto-Apply Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b5e3f' stroke-width='2'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M8 9h8M8 13h5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles/main.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <path d="M8 9h8"></path>
+            <path d="M8 13h5"></path>
+            <circle cx="17" cy="14.5" r="1.5"></circle>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-name">Auto-Apply</div>
+          <div class="brand-sub">Local Workbench</div>
+        </div>
+      </div>
+
+      <div class="profile-switcher">
+        <label for="active-profile-select" class="sidebar-label">Active Profile</label>
+        <select id="active-profile-select" name="activeProfile"></select>
+        <div class="profile-meta-row">
+          <span id="profile-ready-badge" class="status-pill">Checking...</span>
+          <button type="button" id="btn-new-profile" class="btn-link">+ New Profile</button>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Sections">
+        <button type="button" class="nav-item is-active" data-view="workbench" aria-current="page">
+          <span class="nav-icon" data-icon="play"></span>
+          <span>Workbench</span>
+        </button>
+        <button type="button" class="nav-item" data-view="profile-wizard">
+          <span class="nav-icon" data-icon="user"></span>
+          <span>Profile Builder</span>
+        </button>
+        <button type="button" class="nav-item" data-view="email-studio">
+          <span class="nav-icon" data-icon="mail"></span>
+          <span>Cold Email</span>
+        </button>
+        <button type="button" class="nav-item" data-view="outreach">
+          <span class="nav-icon" data-icon="message"></span>
+          <span>Recruiter Outreach</span>
+        </button>
+        <button type="button" class="nav-item" data-view="history">
+          <span class="nav-icon" data-icon="table"></span>
+          <span>History</span>
+        </button>
+        <button type="button" class="nav-item" data-view="scheduler">
+          <span class="nav-icon" data-icon="clock"></span>
+          <span>Schedules</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="runtime-row">
+          <span id="sse-indicator" class="dot dot-muted" aria-hidden="true"></span>
+          <span id="sse-label">Connecting...</span>
+        </div>
+        <div id="active-runs-pill" class="muted-note">0 active tasks</div>
+      </div>
+    </aside>
+
+    <div class="workspace-column">
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+
+      <section class="console-drawer" aria-label="Live automation output">
+        <div class="console-header">
+          <div class="console-title-group">
+            <button type="button" id="btn-toggle-console" class="btn-ghost btn-sm" aria-expanded="true" aria-controls="console-body">
+              <span data-icon="terminal"></span>
+              <span>Live Console</span>
+              <span id="console-run-badge" class="badge-count">0</span>
+            </button>
+            <select id="console-run-select" aria-label="Filter output by task"></select>
+          </div>
+          <div class="console-actions">
+            <button type="button" id="btn-stop-selected-run" class="btn-danger btn-sm" hidden>Stop Task</button>
+            <button type="button" id="btn-clear-console" class="btn-ghost btn-sm">Clear View</button>
+          </div>
+        </div>
+        <div id="console-body" class="console-body">
+          <pre id="console-output" class="console-output">Waiting for task output...</pre>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog (native modal) -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <h1 id="confirm-dialog-title" class="dialog-title">Confirm Action</h1>
+    <p id="confirm-dialog-message" class="dialog-body"></p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="confirm" id="confirm-dialog-ok" class="btn-primary">Confirm</button>
+    </form>
+  </dialog>
+
+  <!-- Detail Inspector Dialog (native modal) -->
+  <dialog id="detail-dialog" class="dialog-wide" aria-labelledby="detail-dialog-title">
+    <div class="dialog-header-row">
+      <h1 id="detail-dialog-title" class="dialog-title">Details</h1>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn-ghost btn-sm" aria-label="Close dialog">Close</button>
+      </form>
+    </div>
+    <div id="detail-dialog-body" class="dialog-detail-body"></div>
+  </dialog>
+
+  <!-- Startup Browser Mode Dialog (native modal) -->
+  <dialog id="startup-mode-dialog" class="dialog-wide" aria-labelledby="startup-mode-title">
+    <div class="dialog-header-row">
+      <div>
+        <h1 id="startup-mode-title" class="dialog-title" style="margin-bottom: 2px;">Choose Browser Mode</h1>
+        <p class="card-subtitle">Decide whether automation runs quietly in isolated profiles or visibly inside your own open Chrome.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn-ghost btn-sm" aria-label="Close dialog">Close</button>
+      </form>
+    </div>
+
+    <div class="mode-choice-grid" role="radiogroup" aria-label="Browser execution mode">
+      <div class="mode-choice-card is-selected" data-choice-mode="internal">
+        <div class="card-head" style="margin-bottom: 6px;">
+          <label class="checkbox-row" style="font-weight: 650; font-size: 14px;">
+            <input type="radio" name="startupBrowserMode" value="internal" checked>
+            <span>Internal Browser (Isolated)</span>
+          </label>
+          <span class="status-pill is-ok">Hands-Free</span>
+        </div>
+        <p class="card-subtitle">Uses separate Chrome profile folders per account. Supports multi-profile isolation and hourly background schedules.</p>
+        <div style="margin-top: 10px;">
+          <div class="sidebar-label" style="margin-bottom: 6px;">Window Visibility</div>
+          <div class="segmented" role="group" aria-label="Internal window visibility">
+            <button type="button" data-startup-winmode="hidden" aria-pressed="true">Hidden</button>
+            <button type="button" data-startup-winmode="minimize" aria-pressed="false">Minimized</button>
+            <button type="button" data-startup-winmode="show" aria-pressed="false">Watch Live</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-choice-card" data-choice-mode="external">
+        <div class="card-head" style="margin-bottom: 6px;">
+          <label class="checkbox-row" style="font-weight: 650; font-size: 14px;">
+            <input type="radio" name="startupBrowserMode" value="external">
+            <span>External Browser (My Chrome)</span>
+          </label>
+          <span class="status-pill">Watch Live</span>
+        </div>
+        <p class="card-subtitle">Attaches to your already-open Chrome via CDP so you can watch every step as tabs in your own browser.</p>
+        <div class="field" style="margin-top: 10px; margin-bottom: 8px;">
+          <label for="startup-cdp-url" style="font-size: 12px;">Debug Endpoint URL</label>
+          <div class="input-with-action">
+            <input type="url" id="startup-cdp-url" value="http://127.0.0.1:9222" style="min-block-size: 32px; font-size: 12px;">
+            <button type="button" id="btn-startup-probe-cdp" class="btn-secondary btn-sm">Check</button>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <span id="startup-cdp-status" class="status-pill">Not checked</span>
+          <button type="button" id="btn-startup-launch-cdp" class="btn-secondary btn-sm">Launch Debug Chrome</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wizard-footer" style="margin-top: 16px;">
+      <label class="checkbox-row">
+        <input type="checkbox" id="startup-remember-choice">
+        <span>Remember my choice on startup (you can switch anytime)</span>
+      </label>
+      <button type="button" id="btn-startup-continue" class="btn-primary">Continue</button>
+    </div>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

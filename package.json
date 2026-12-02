@@ -1,0 +1,28 @@
+{
+  "name": "auto-apply",
+  "version": "1.0.0",
+  "main": "naukri-profile-refresh.js",
+  "scripts": {
+    "refresh": "node naukri-profile-refresh.js",
+    "login": "node naukri-profile-refresh.js login",
+    "email": "node cold-email-sender.js",
+    "email:draft": "node cold-email-sender.js --draft",
+    "email:login": "node cold-email-sender.js login",
+    "linkedin:login": "node linkedin-post-scanner.js login",
+    "linkedin:scan": "node linkedin-post-scanner.js --show",
+    "whatsapp:login": "node whatsapp-sender.js login",
+    "whatsapp:draft": "node whatsapp-sender.js --draft",
+    "ui": "node server/index.js",
+    "ui:open": "node server/index.js --open",
+    "test": "node --test external-apply.test.js naukri-helpers.test.js outreach-extractor.test.js server/outreach-store.test.js server/browser-session.test.js server/server.test.js server/ui.e2e.test.js"
+  },
+  "keywords": ["naukri", "playwright", "automation"],
+  "author": "Ankit Baghel",
+  "license": "ISC",
+  "description": "Keeps your Naukri profile recently-updated by toggling the resume headline on a schedule",
+  "dependencies": {
+    "playwright-core": "^1.61.1",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2"
+  }
+}
