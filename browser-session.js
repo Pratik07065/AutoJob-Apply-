@@ -141,7 +141,8 @@ async function openBrowserSession({
     );
   }
 
-  const browser = await coreChromium.connectOverCDP(cleanUrl);
+  const cdpTarget = probe.webSocketDebuggerUrl || cleanUrl;
+  const browser = await coreChromium.connectOverCDP(cdpTarget);
   const ctx = browser.contexts()[0];
   if (!ctx) {
     await browser.close().catch(() => {});
