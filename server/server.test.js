@@ -327,3 +327,53 @@ test('Outreach HTTP APIs isolate contacts per profile and enforce WhatsApp daily
   const delRes = await fetch(`${baseUrl}/api/profiles/${outreachSlug}/outreach/contacts/${contactId}`, { method: 'DELETE' });
   assert.equal(delRes.status, 200);
 });
+
+test('HTTP server supports Netlify CORS allowlist and AA_UI_PASSWORD token authentication', async (t) => {
+  const { server, processManager } = createAppServer({
+    allowedOrigins: ['https://my-job-app.netlify.app', 'https://*.netlify.app'],
+    uiPassword: 'test-netlify-secret',
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await processManager.stopAll();
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  // Reject unapproved origin
+  const badOrigin = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://evil.example' },
+  });
+  assert.equal(badOrigin.status, 403);
+
+  // OPTIONS preflight succeeds for allowed Netlify origin without token
+  const preflight = await fetch(`${baseUrl}/api/profiles`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://my-job-app.netlify.app' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://my-job-app.netlify.app');
+
+  // Missing or wrong token returns 401
+  const unauth = await fetch(`${baseUrl}/api/auth/check`, {
+    headers: { Origin: 'https://my-job-app.netlify.app' },
+  });
+  assert.equal(unauth.status, 401);
+
+  const wrong = await fetch(`${baseUrl}/api/auth/check`, {
+    headers: { Origin: 'https://my-job-app.netlify.app', Authorization: 'Bearer wrong' },
+  });
+  assert.equal(wrong.status, 401);
+
+  // Valid Bearer token succeeds with CORS header
+  const ok = await fetch(`${baseUrl}/api/auth/check`, {
+    headers: { Origin: 'https://deploy-preview-1--my-job-app.netlify.app', Authorization: 'Bearer test-netlify-secret' },
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://deploy-preview-1--my-job-app.netlify.app');
+  const okJson = await ok.json();
+  assert.equal(okJson.authRequired, true);
+});

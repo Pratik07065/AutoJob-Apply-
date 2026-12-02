@@ -1,13 +1,56 @@
+const REMOTE_CONFIG_KEY = 'aaRemoteConfig';
+
+export function isRemoteHosted() {
+  return !/^(127\.0\.0\.1|localhost|\[::1\])$/i.test(window.location.hostname || '');
+}
+
+export function getApiConfig() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REMOTE_CONFIG_KEY) || '{}');
+    return {
+      baseUrl: String(raw.baseUrl || '').trim().replace(/\/+$/, ''),
+      token: String(raw.token || '').trim(),
+    };
+  } catch (e) {
+    return { baseUrl: '', token: '' };
+  }
+}
+
+export function setApiConfig({ baseUrl = '', token = '' } = {}) {
+  const clean = {
+    baseUrl: String(baseUrl || '').trim().replace(/\/+$/, ''),
+    token: String(token || '').trim(),
+  };
+  localStorage.setItem(REMOTE_CONFIG_KEY, JSON.stringify(clean));
+  return clean;
+}
+
+function resolveApiUrl(path) {
+  const { baseUrl } = getApiConfig();
+  return baseUrl ? `${baseUrl}${path}` : path;
+}
+
+function authHeaders(extra = {}) {
+  const { token } = getApiConfig();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 async function request(url, options = {}) {
+  const fullUrl = resolveApiUrl(url);
   let res;
   try {
-    res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    res = await fetch(fullUrl, {
       ...options,
+      headers: authHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }),
     });
   } catch (networkErr) {
     throw new Error(
-      'Cannot reach local server (http://127.0.0.1:4310). Keep the terminal or start-ui.bat running and try again.'
+      isRemoteHosted()
+        ? 'Cannot reach your Backend Server. Click "Backend Connection" to enter your running Tunnel/Server URL.'
+        : 'Cannot reach local server (http://127.0.0.1:4310). Keep the terminal or start-ui.bat running and try again.'
     );
   }
   const text = await res.text();
@@ -21,6 +64,7 @@ async function request(url, options = {}) {
     const err = new Error(data.error || `HTTP ${res.status}`);
     err.status = res.status;
     err.code = data.code || null;
+    err.authRequired = Boolean(data.authRequired || res.status === 401);
     err.lockDir = data.lockDir || null;
     err.validationErrors = data.validationErrors || null;
     throw err;
@@ -78,10 +122,33 @@ export const api = {
     request('/api/browser/launch-cdp', { method: 'POST', body: JSON.stringify({ cdpUrl }) }),
   unlockProfile: (profileId, kind) =>
     request('/api/browser/unlock-profile', { method: 'POST', body: JSON.stringify({ profileId, kind }) }),
+  testBackendConnection: async (baseUrl, token) => {
+    const cleanUrl = String(baseUrl || '').trim().replace(/\/+$/, '');
+    const res = await fetch(`${cleanUrl}/api/auth/check`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  },
+  exportCsvBlob: async (profileId, dataset) => {
+    const res = await fetch(
+      resolveApiUrl(`/api/profiles/${encodeURIComponent(profileId)}/export/${encodeURIComponent(dataset)}`),
+      { headers: authHeaders() }
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Nothing to export yet.');
+    }
+    return res.blob();
+  },
 };
 
 export function subscribeRunStream(handlers) {
-  const es = new EventSource('/api/runs/stream');
+  const { token } = getApiConfig();
+  const base = resolveApiUrl('/api/runs/stream');
+  const streamUrl = token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  const es = new EventSource(streamUrl);
   es.onopen = () => handlers.onState?.('connected');
   es.onerror = () => handlers.onState?.('reconnecting');
   es.addEventListener('snapshot', (e) => handlers.onSnapshot?.(JSON.parse(e.data)));

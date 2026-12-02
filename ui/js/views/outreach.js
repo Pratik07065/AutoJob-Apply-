@@ -480,9 +480,7 @@ export function createOutreachController(ctx) {
 
     container.querySelector('#btn-export-contacts')?.addEventListener('click', async () => {
       try {
-        const res = await fetch(`/api/profiles/${encodeURIComponent(profile.id)}/export/outreach-contacts`);
-        if (!res.ok) throw new Error('Export failed');
-        const blob = await res.blob();
+        const blob = await api.exportCsvBlob(profile.id, 'outreach-contacts');
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -492,7 +490,7 @@ export function createOutreachController(ctx) {
         a.remove();
         URL.revokeObjectURL(url);
       } catch (err) {
-        actions.toast('Could not export contacts CSV.', true);
+        actions.toast(err.message || 'Could not export contacts CSV.', true);
       }
     });
 

@@ -105,13 +105,7 @@ export function createHistoryController(ctx) {
     container.querySelector('#btn-refresh-history')?.addEventListener('click', () => render(true));
     container.querySelector('#btn-export-csv')?.addEventListener('click', async () => {
       try {
-        const res = await fetch(`/api/profiles/${encodeURIComponent(profile.id)}/export/${tab}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          actions.toast(data.error || 'Nothing to export yet.', true);
-          return;
-        }
-        const blob = await res.blob();
+        const blob = await api.exportCsvBlob(profile.id, tab);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -123,7 +117,7 @@ export function createHistoryController(ctx) {
         a.remove();
         URL.revokeObjectURL(url);
       } catch (err) {
-        actions.toast('Could not export CSV right now.', true);
+        actions.toast(err.message || 'Could not export CSV right now.', true);
       }
     });
     container.querySelector('#history-filter-form')?.addEventListener('submit', (e) => e.preventDefault());

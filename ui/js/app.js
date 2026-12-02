@@ -1,4 +1,4 @@
-import { api, subscribeRunStream } from './api.js';
+import { api, subscribeRunStream, isRemoteHosted, getApiConfig, setApiConfig } from './api.js';
 import { hydrateIcons, escapeHtml } from './icons.js';
 import { renderWorkbench } from './views/workbench.js';
 import { createWizardController } from './views/profile-wizard.js';
@@ -40,6 +40,7 @@ const els = {
   confirmDialog: document.getElementById('confirm-dialog'),
   detailDialog: document.getElementById('detail-dialog'),
   startupDialog: document.getElementById('startup-mode-dialog'),
+  backendDialog: document.getElementById('backend-connect-dialog'),
   toastRegion: document.getElementById('toast-region'),
 };
 
@@ -457,7 +458,56 @@ async function init() {
     renderConsole();
   });
 
-  try {
+  let activeStream = null;
+  const connectStream = () => {
+    if (activeStream) activeStream.close();
+    activeStream = subscribeRunStream({
+      onState(status) {
+        if (status === 'connected') {
+          els.sseDot.className = 'dot dot-ok';
+          els.sseLabel.textContent = 'Server Connected';
+        } else {
+          els.sseDot.className = 'dot dot-warn';
+          els.sseLabel.textContent = 'Reconnecting...';
+        }
+      },
+      onSnapshot(data) {
+        state.runs = data.runs || [];
+        renderConsole();
+        if (state.view === 'workbench' || state.view === 'email-studio' || state.view === 'outreach') renderCurrentView();
+      },
+      onStarted(run) {
+        state.runs = [{ ...run, logs: [] }, ...state.runs.filter((r) => r.id !== run.id)];
+        state.selectedConsoleRunId = run.id;
+        renderConsole();
+        if (state.view === 'workbench' || state.view === 'email-studio' || state.view === 'outreach') renderCurrentView();
+      },
+      onLog({ runId, entry }) {
+        const target = state.runs.find((r) => r.id === runId);
+        if (!target) return;
+        target.logs = target.logs || [];
+        target.logs.push(entry);
+        if (target.logs.length > 500) target.logs.shift();
+        if (state.selectedConsoleRunId === runId) {
+          els.consoleOutput.textContent = target.logs.map((l) => l.text).join('\n');
+          els.consoleBody.scrollTop = els.consoleBody.scrollHeight;
+        }
+      },
+      async onEnded(run) {
+        const idx = state.runs.findIndex((r) => r.id === run.id);
+        if (idx >= 0) {
+          state.runs[idx] = { ...state.runs[idx], ...run };
+        }
+        renderConsole();
+        await reloadProfiles(state.activeProfileId).catch(() => {});
+        if (state.view === 'workbench' || state.view === 'email-studio') renderCurrentView();
+        if (state.view === 'outreach') await outreachCtrl.render(true);
+        if (state.view === 'history') historyCtrl.render(true);
+      },
+    });
+  };
+
+  const loadWorkspace = async () => {
     const [_, settingsRes] = await Promise.all([reloadProfiles(), api.getSettings()]);
     if (settingsRes?.settings) {
       state.browserMode = settingsRes.settings.browserMode || 'internal';
@@ -472,57 +522,80 @@ async function init() {
     if (!state.rememberStartupChoice && !sessionStorage.getItem('aaStartupChosen')) {
       openBrowserModeSelector();
     }
+  };
+
+  const openBackendConnectDialog = () => {
+    const dlg = els.backendDialog;
+    if (!dlg) return;
+    const cfg = getApiConfig();
+    const urlInput = document.getElementById('bc-url');
+    const tokenInput = document.getElementById('bc-token');
+    const statusPill = document.getElementById('bc-status');
+    const testBtn = document.getElementById('btn-bc-test');
+    const form = document.getElementById('backend-connect-form');
+    urlInput.value = cfg.baseUrl || (isRemoteHosted() ? '' : window.location.origin);
+    tokenInput.value = cfg.token || '';
+    statusPill.className = 'status-pill';
+    statusPill.textContent = 'Not tested';
+
+    const onTest = async () => {
+      statusPill.className = 'status-pill';
+      statusPill.textContent = 'Testing...';
+      try {
+        await api.testBackendConnection(urlInput.value, tokenInput.value);
+        statusPill.className = 'status-pill is-ok';
+        statusPill.textContent = 'Connected';
+      } catch (err) {
+        statusPill.className = 'status-pill is-danger';
+        statusPill.textContent = err.message;
+      }
+    };
+
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      setApiConfig({ baseUrl: urlInput.value, token: tokenInput.value });
+      try {
+        await loadWorkspace();
+        connectStream();
+        dlg.close();
+        toast('Backend connected.');
+      } catch (err) {
+        statusPill.className = 'status-pill is-danger';
+        statusPill.textContent = err.message;
+      }
+    };
+
+    testBtn.addEventListener('click', onTest);
+    form.addEventListener('submit', onSubmit);
+    dlg.addEventListener(
+      'close',
+      () => {
+        testBtn.removeEventListener('click', onTest);
+        form.removeEventListener('submit', onSubmit);
+      },
+      { once: true }
+    );
+    dlg.showModal();
+  };
+
+  document.getElementById('btn-backend-settings')?.addEventListener('click', openBackendConnectDialog);
+
+  try {
+    if (isRemoteHosted() && !getApiConfig().baseUrl) {
+      els.main.innerHTML =
+        '<div class="panel"><h2 class="card-title">Remote Mode (Netlify)</h2><p class="muted-note">Connect your running Auto-Apply backend server to load profiles and start automation.</p></div>';
+      openBackendConnectDialog();
+    } else {
+      await loadWorkspace();
+      connectStream();
+    }
   } catch (err) {
     els.main.innerHTML = `<div class="panel">Failed to load workbench: ${escapeHtml(err.message)}</div>`;
+    if (err.authRequired || isRemoteHosted()) openBackendConnectDialog();
   }
 
-  const es = subscribeRunStream({
-    onState(status) {
-      if (status === 'connected') {
-        els.sseDot.className = 'dot dot-ok';
-        els.sseLabel.textContent = 'Server Connected';
-      } else {
-        els.sseDot.className = 'dot dot-warn';
-        els.sseLabel.textContent = 'Reconnecting...';
-      }
-    },
-    onSnapshot(data) {
-      state.runs = data.runs || [];
-      renderConsole();
-      if (state.view === 'workbench' || state.view === 'email-studio' || state.view === 'outreach') renderCurrentView();
-    },
-    onStarted(run) {
-      state.runs = [{ ...run, logs: [] }, ...state.runs.filter((r) => r.id !== run.id)];
-      state.selectedConsoleRunId = run.id;
-      renderConsole();
-      if (state.view === 'workbench' || state.view === 'email-studio' || state.view === 'outreach') renderCurrentView();
-    },
-    onLog({ runId, entry }) {
-      const target = state.runs.find((r) => r.id === runId);
-      if (!target) return;
-      target.logs = target.logs || [];
-      target.logs.push(entry);
-      if (target.logs.length > 500) target.logs.shift();
-      if (state.selectedConsoleRunId === runId) {
-        els.consoleOutput.textContent = target.logs.map((l) => l.text).join('\n');
-        els.consoleBody.scrollTop = els.consoleBody.scrollHeight;
-      }
-    },
-    async onEnded(run) {
-      const idx = state.runs.findIndex((r) => r.id === run.id);
-      if (idx >= 0) {
-        state.runs[idx] = { ...state.runs[idx], ...run };
-      }
-      renderConsole();
-      await reloadProfiles(state.activeProfileId).catch(() => {});
-      if (state.view === 'workbench' || state.view === 'email-studio') renderCurrentView();
-      if (state.view === 'outreach') await outreachCtrl.render(true);
-      if (state.view === 'history') historyCtrl.render(true);
-    },
-  });
-
-  window.addEventListener('pagehide', () => es.close());
-  window.addEventListener('beforeunload', () => es.close());
+  window.addEventListener('pagehide', () => activeStream?.close());
+  window.addEventListener('beforeunload', () => activeStream?.close());
 }
 
 init();

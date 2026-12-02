@@ -66,7 +66,10 @@
           <span id="sse-indicator" class="dot dot-muted" aria-hidden="true"></span>
           <span id="sse-label">Connecting...</span>
         </div>
-        <div id="active-runs-pill" class="muted-note">0 active tasks</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div id="active-runs-pill" class="muted-note">0 active tasks</div>
+          <button type="button" id="btn-backend-settings" class="btn-link" title="Configure remote backend URL and password">Backend</button>
+        </div>
       </div>
     </aside>
 
@@ -178,6 +181,36 @@
       </label>
       <button type="button" id="btn-startup-continue" class="btn-primary">Continue</button>
     </div>
+  </dialog>
+
+  <!-- Backend Server Connection Dialog (used for Netlify / remote hosting) -->
+  <dialog id="backend-connect-dialog" class="dialog-wide" aria-labelledby="bc-title">
+    <div class="dialog-header-row">
+      <div>
+        <h1 id="bc-title" class="dialog-title" style="margin-bottom: 2px;">Connect Backend Server</h1>
+        <p class="card-subtitle">Point this Netlify UI to your running Auto-Apply Node server (e.g. Cloudflare Tunnel URL) and access password.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn-ghost btn-sm" aria-label="Close dialog">Close</button>
+      </form>
+    </div>
+    <form id="backend-connect-form" style="margin-top: 12px;">
+      <div class="field">
+        <label for="bc-url">Backend Server URL</label>
+        <input type="url" id="bc-url" placeholder="https://your-tunnel.trycloudflare.com" required>
+      </div>
+      <div class="field">
+        <label for="bc-token">Access Password (<code>AA_UI_PASSWORD</code>)</label>
+        <input type="password" id="bc-token" placeholder="Enter your AA_UI_PASSWORD">
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top: 12px;">
+        <span id="bc-status" class="status-pill">Not tested</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btn-bc-test" class="btn-secondary">Test Connection</button>
+          <button type="submit" id="btn-bc-save" class="btn-primary">Save &amp; Connect</button>
+        </div>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast-region" class="toast-region" aria-live="polite"></div>

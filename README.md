@@ -323,3 +323,24 @@ node cold-email-sender.js
 node cold-email-sender.js --show
 ```
 
+---
+
+# Part 4 — Deploy UI on Netlify (With Authenticated Local/Remote Backend)
+
+Netlify serves the static frontend (`ui/`) via `netlify.toml`, while Playwright + Chrome run on your Windows PC (or a VM) behind a secure tunnel:
+
+1. **Deploy Frontend to Netlify:**
+   - Connect your GitHub repo in Netlify (`netlify.toml` automatically sets Publish directory to `ui` with no build command).
+2. **Configure Your Backend `.env`:**
+   ```env
+   AA_ALLOWED_ORIGINS=https://your-site.netlify.app
+   AA_UI_PASSWORD=your-strong-password
+   ```
+3. **Start Backend + Tunnel on Your PC:**
+   ```powershell
+   npm run ui
+   cloudflared tunnel --url http://127.0.0.1:4310
+   ```
+4. **Connect From Netlify:**
+   - Open `https://your-site.netlify.app`, paste the Tunnel URL and your `AA_UI_PASSWORD` in the **Connect Backend Server** dialog, and click **Save & Connect**.
+
